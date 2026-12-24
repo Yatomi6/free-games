@@ -3,70 +3,22 @@ import type { Game, GamesPayload, SeenMap } from '../shared/types';
 import { EmptyState, ErrorBanner, SkeletonCard, Snackbar, type SnackbarState } from './components/Feedback';
 import { GameCard } from './components/GameCard';
 import { GameDialog } from './components/GameDialog';
-import {
-  CheckCircleIcon,
-  ChevronDownIcon,
-  CloseIcon,
-  DarkModeIcon,
-  ErrorIcon,
-  GiftIcon,
-  InboxIcon,
-  LightModeIcon,
-  RefreshIcon,
-  SearchIcon,
-} from './components/Icons';
-import { Logo } from './components/Logo';
-import { ProviderAvatar } from './components/ProviderAvatar';
-import { formatUpdatedAt, normalizeText, timeValue } from './utils';
+import { CheckCircleIcon, ErrorIcon, GiftIcon, InboxIcon, SearchIcon } from './components/Icons';
+import { OffersToolbar } from './components/OffersToolbar';
+import { TopBar } from './components/TopBar';
+import { deriveOffersView, isGameActive, type SortKey, type TabKey } from './offersView';
+import { formatUpdatedAt } from './utils';
 
 const AUTO_REFRESH_MS = 15 * 60 * 1000;
-const THEME_STORAGE_KEY = 'free-games-theme';
 const GAMERPOWER_URL = 'https://www.gamerpower.com';
 const LOAD_ERROR = 'Impossible de récupérer les offres. Vérifiez votre connexion internet, puis réessayez.';
 
-type TabKey = 'unseen' | 'seen' | 'all';
-type SortKey = 'recent' | 'ending' | 'value' | 'popular' | 'alpha';
-type Theme = 'light' | 'dark';
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'unseen', label: 'À découvrir' },
-  { key: 'seen', label: 'Déjà vues' },
-  { key: 'all', label: 'Toutes' },
-];
-
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'recent', label: 'Plus récentes' },
-  { key: 'ending', label: 'Fin imminente' },
-  { key: 'value', label: 'Meilleure valeur' },
-  { key: 'popular', label: 'Plus populaires' },
-  { key: 'alpha', label: 'Ordre alphabétique' },
-];
-
-function sortGames(games: Game[], sortKey: SortKey): Game[] {
-  const list = [...games];
-  const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' });
-  switch (sortKey) {
-    case 'recent':
-      list.sort((a, b) => timeValue(b.publishedAt) - timeValue(a.publishedAt) || b.id - a.id);
-      break;
-    case 'ending':
-      list.sort((a, b) => {
-        const endA = a.endDate ? timeValue(a.endDate) : Number.POSITIVE_INFINITY;
-        const endB = b.endDate ? timeValue(b.endDate) : Number.POSITIVE_INFINITY;
-        return endA - endB || byTitle(a, b);
-      });
-      break;
-    case 'value':
-      list.sort((a, b) => (b.worthValue ?? -1) - (a.worthValue ?? -1) || byTitle(a, b));
-      break;
-    case 'popular':
-      list.sort((a, b) => (b.popularity ?? -1) - (a.popularity ?? -1) || byTitle(a, b));
-      break;
-    case 'alpha':
-      list.sort(byTitle);
-      break;
-  }
-  return list;
+function setSeenValue(map: SeenMap, id: number, value: boolean): SeenMap {
+  const key = String(id);
+  const copy = { ...map };
+  if (value) copy[key] = new Date().toISOString();
+  else delete copy[key];
+  return copy;
 }
 
 export function App() {
@@ -82,9 +34,6 @@ export function App() {
   const [selected, setSelected] = useState<Game | null>(null);
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [theme, setTheme] = useState<Theme>(() =>
-    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
-  );
   const searchRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
 
@@ -113,20 +62,11 @@ export function App() {
     };
   }, []);
 
-  // Refresh the countdowns every 30 seconds.
+  // Refresh countdowns and expire offers without waiting for the next fetch.
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Storage can be unavailable; the theme still applies for this session.
-    }
-  }, [theme]);
 
   const loadAll = useCallback(async (force: boolean, showProgress: boolean) => {
     if (busyRef.current) return;
@@ -173,6 +113,10 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [manualRefresh]);
 
+  const applySeenLocal = useCallback((id: number, value: boolean) => {
+    setSeen((previous) => setSeenValue(previous, id, value));
+  }, []);
+
   const commitSeen = useCallback(async (id: number, value: boolean) => {
     try {
       const actual = await window.freeGames.setSeen(id, value);
@@ -186,13 +130,7 @@ export function App() {
 
   const toggleSeen = useCallback(
     (game: Game, next: boolean, silent = false) => {
-      const id = String(game.id);
-      setSeen((previous) => {
-        const copy = { ...previous };
-        if (next) copy[id] = new Date().toISOString();
-        else delete copy[id];
-        return copy;
-      });
+      applySeenLocal(game.id, next);
       void commitSeen(game.id, next);
       if (silent) return;
       setSnackbar({
@@ -202,91 +140,37 @@ export function App() {
           : `« ${game.title} » remis dans les offres à découvrir`,
         actionLabel: 'Annuler',
         onAction: () => {
-          setSeen((previous) => {
-            const copy = { ...previous };
-            if (!next) copy[id] = new Date().toISOString();
-            else delete copy[id];
-            return copy;
-          });
+          applySeenLocal(game.id, !next);
           void commitSeen(game.id, !next);
         },
       });
     },
-    [commitSeen],
+    [applySeenLocal, commitSeen],
   );
 
   const openLink = useCallback((game: Game) => {
     void window.freeGames.openExternal(game.url).catch(() => undefined);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((previous) => (previous === 'dark' ? 'light' : 'dark'));
-  }, []);
-
   const allGames = useMemo(() => payload?.games ?? [], [payload]);
   const seenIds = useMemo(() => new Set(Object.keys(seen)), [seen]);
   const isSeen = useCallback((game: Game) => seenIds.has(String(game.id)), [seenIds]);
 
-  const activeGames = useMemo(
-    () => allGames.filter((game) => !game.endDate || timeValue(game.endDate) > now),
-    [allGames, now],
-  );
-
   // Forget a provider filter when its last offer disappears.
   useEffect(() => {
-    if (providerKey !== 'all' && payload && !activeGames.some((game) => game.providerKey === providerKey)) {
+    if (
+      providerKey !== 'all' &&
+      payload &&
+      !payload.games.some((game) => game.providerKey === providerKey && isGameActive(game, now))
+    ) {
       setProviderKey('all');
     }
-  }, [providerKey, payload, activeGames]);
+  }, [providerKey, payload, now]);
 
-  const searched = useMemo(() => {
-    const needle = normalizeText(query.trim());
-    if (!needle) return activeGames;
-    return activeGames.filter((game) =>
-      normalizeText(`${game.title} ${game.provider} ${game.description} ${game.platforms.join(' ')}`).includes(needle),
-    );
-  }, [activeGames, query]);
-
-  const searchedByTab = useMemo(
-    () =>
-      searched.filter((game) => {
-        if (tab === 'all') return true;
-        return tab === 'seen' ? isSeen(game) : !isSeen(game);
-      }),
-    [searched, tab, isSeen],
+  const view = useMemo(
+    () => deriveOffersView({ games: allGames, seen, query, tab, providerKey, sortKey, now }),
+    [allGames, seen, query, tab, providerKey, sortKey, now],
   );
-
-  const counts = useMemo(() => {
-    const byProvider = searched.filter((game) => providerKey === 'all' || game.providerKey === providerKey);
-    let unseenCount = 0;
-    let seenCount = 0;
-    for (const game of byProvider) {
-      if (isSeen(game)) seenCount += 1;
-      else unseenCount += 1;
-    }
-    return { all: byProvider.length, unseen: unseenCount, seen: seenCount };
-  }, [searched, providerKey, isSeen]);
-
-  const providerChips = useMemo(() => {
-    const map = new Map<string, { key: string; name: string; count: number }>();
-    for (const game of searchedByTab) {
-      const entry = map.get(game.providerKey);
-      if (entry) entry.count += 1;
-      else map.set(game.providerKey, { key: game.providerKey, name: game.provider, count: 1 });
-    }
-    if (providerKey !== 'all' && !map.has(providerKey)) {
-      const sample =
-        searched.find((game) => game.providerKey === providerKey) ??
-        allGames.find((game) => game.providerKey === providerKey);
-      map.set(providerKey, { key: providerKey, name: sample?.provider ?? providerKey, count: 0 });
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'));
-  }, [searchedByTab, providerKey, searched, allGames]);
-
-  const visibleGames = useMemo(() => {
-    const filtered = searchedByTab.filter((game) => providerKey === 'all' || game.providerKey === providerKey);
-    return sortGames(filtered, sortKey);
-  }, [searchedByTab, providerKey, sortKey]);
 
   const resetFilters = useCallback(() => {
     setQuery('');
@@ -302,13 +186,13 @@ export function App() {
     loading && !payload
       ? 'Chargement des offres…'
       : payload
-        ? `${activeGames.length} ${activeGames.length > 1 ? 'jeux PC offerts' : 'jeu PC offert'} en ce moment · ${
+        ? `${view.activeCount} ${view.activeCount > 1 ? 'jeux PC offerts' : 'jeu PC offert'} en ce moment · ${
             payload.stale ? 'dernière mise à jour' : 'mis à jour'
           } ${formatUpdatedAt(payload.fetchedAt, now)}`
         : 'Les jeux PC gratuits à récupérer en ce moment.';
 
   function renderEmpty() {
-    if (activeGames.length === 0) {
+    if (view.activeCount === 0) {
       return (
         <EmptyState
           icon={<GiftIcon size={40} />}
@@ -320,7 +204,7 @@ export function App() {
         />
       );
     }
-    if (searched.length === 0) {
+    if (view.searchedCount === 0) {
       return (
         <EmptyState
           icon={<SearchIcon size={38} />}
@@ -331,7 +215,7 @@ export function App() {
         />
       );
     }
-    if (searchedByTab.length === 0) {
+    if (view.searchedByTabCount === 0) {
       if (tab === 'seen') {
         return (
           <EmptyState
@@ -377,63 +261,14 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <Logo size={36} />
-          <span className="brand-name">Jeux Gratuits</span>
-        </div>
-
-        <div className="search">
-          <SearchIcon size={20} className="search-icon" />
-          <input
-            ref={searchRef}
-            type="text"
-            className="search-input"
-            placeholder="Rechercher un jeu, un fournisseur…"
-            aria-label="Rechercher un jeu ou un fournisseur"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          {query && (
-            <button
-              type="button"
-              className="icon-btn search-clear"
-              onClick={() => {
-                setQuery('');
-                searchRef.current?.focus();
-              }}
-              aria-label="Effacer la recherche"
-              title="Effacer la recherche"
-            >
-              <CloseIcon size={18} />
-            </button>
-          )}
-        </div>
-
-        <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn btn-tonal"
-            onClick={manualRefresh}
-            disabled={refreshing || (loading && !payload)}
-            title="Actualiser les offres (F5)"
-          >
-            <RefreshIcon size={19} className={refreshing ? 'spin' : undefined} />
-            <span className="btn-label">Actualiser</span>
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Passer en thème clair' : 'Passer en thème sombre'}
-            title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
-          >
-            {theme === 'dark' ? <LightModeIcon size={22} /> : <DarkModeIcon size={22} />}
-          </button>
-        </div>
-      </header>
+      <TopBar
+        query={query}
+        onQueryChange={setQuery}
+        searchRef={searchRef}
+        onRefresh={manualRefresh}
+        refreshDisabled={refreshing || (loading && !payload)}
+        refreshing={refreshing}
+      />
 
       {refreshing && (
         <div className="progress" role="progressbar" aria-label="Actualisation des offres">
@@ -468,82 +303,31 @@ export function App() {
           />
         ) : (
           <>
-            <div className="toolbar">
-              <div className="tabs" role="group" aria-label="Filtrer les offres">
-                {TABS.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`chip${tab === key ? ' is-active' : ''}`}
-                    aria-pressed={tab === key}
-                    onClick={() => setTab(key)}
-                  >
-                    {label}
-                    <span className="chip-count">{counts[key]}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="sort">
-                <label className="sort-label" htmlFor="sort-select">
-                  Trier par
-                </label>
-                <div className="select-wrap">
-                  <select
-                    id="sort-select"
-                    className="select"
-                    value={sortKey}
-                    onChange={(event) => setSortKey(event.target.value as SortKey)}
-                  >
-                    {SORTS.map(({ key, label }) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDownIcon size={18} className="select-chevron" />
-                </div>
-              </div>
-            </div>
-
-            <div className="providers" role="group" aria-label="Filtrer par fournisseur">
-              <button
-                type="button"
-                className={`chip chip-provider${providerKey === 'all' ? ' is-active' : ''}`}
-                aria-pressed={providerKey === 'all'}
-                onClick={() => setProviderKey('all')}
-              >
-                Tous les fournisseurs
-                <span className="chip-count">{searchedByTab.length}</span>
-              </button>
-              {providerChips.map((provider) => (
-                <button
-                  key={provider.key}
-                  type="button"
-                  className={`chip chip-provider${providerKey === provider.key ? ' is-active' : ''}`}
-                  aria-pressed={providerKey === provider.key}
-                  onClick={() => setProviderKey(provider.key)}
-                >
-                  <ProviderAvatar providerKey={provider.key} provider={provider.name} size={18} />
-                  {provider.name}
-                  <span className="chip-count">{provider.count}</span>
-                </button>
-              ))}
-            </div>
+            <OffersToolbar
+              tab={tab}
+              onTabChange={setTab}
+              tabCounts={view.tabCounts}
+              sortKey={sortKey}
+              onSortChange={setSortKey}
+              providerKey={providerKey}
+              onProviderChange={setProviderKey}
+              providerChips={view.providerChips}
+              providerTotal={view.searchedByTabCount}
+            />
 
             <section className="grid" aria-busy={refreshing} aria-label="Offres de jeux gratuits">
-              {visibleGames.map((game) => (
+              {view.visibleGames.map((game) => (
                 <GameCard
                   key={game.id}
                   game={game}
                   seen={isSeen(game)}
                   now={now}
-                  onToggleSeen={(game, next) => toggleSeen(game, next)}
+                  onToggleSeen={(target, next) => toggleSeen(target, next)}
                   onOpenDetails={setSelected}
                   onOpenLink={openLink}
                 />
               ))}
-              {visibleGames.length === 0 && renderEmpty()}
+              {view.visibleGames.length === 0 && renderEmpty()}
             </section>
           </>
         )}

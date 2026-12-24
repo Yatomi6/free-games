@@ -8,7 +8,7 @@ import react from '@vitejs/plugin-react';
 function cspPlugin(): Plugin {
   const policy = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: data:",
     "font-src 'self' data:",

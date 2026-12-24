@@ -128,14 +128,24 @@ function parseInstructions(raw: unknown): string[] {
     .filter((line) => Boolean(line) && !/^n\/?a$/i.test(line));
 }
 
-function parseWorth(raw: unknown): { label: string | null; value: number | null } {
+export function parseWorth(raw: unknown): { label: string | null; value: number | null } {
   const text = cleanText(raw);
   if (!text || /^(n\/?a|free|gratuit|unknown)$/i.test(text)) return { label: null, value: null };
   const match = text.match(/(\d[\d\s.,]*)/);
   let value: number | null = null;
   if (match) {
-    const normalized = match[1].replace(/\s/g, '').replace(/,/g, '.');
-    const parsed = Number(normalized);
+    // Handles "$1,299.99" (US), "6,99 €" (FR) and "$6.99".
+    let number = match[1].replace(/\s/g, '');
+    const lastComma = number.lastIndexOf(',');
+    const lastDot = number.lastIndexOf('.');
+    if (lastComma !== -1 && lastDot !== -1) {
+      number = lastComma > lastDot ? number.replace(/\./g, '').replace(',', '.') : number.replace(/,/g, '');
+    } else if (lastComma !== -1) {
+      const decimals = number.length - lastComma - 1;
+      const singleComma = number.indexOf(',') === lastComma;
+      number = singleComma && decimals >= 1 && decimals <= 2 ? number.replace(',', '.') : number.replace(/,/g, '');
+    }
+    const parsed = Number(number);
     if (Number.isFinite(parsed)) value = parsed;
   }
   return { label: text, value };
@@ -160,7 +170,7 @@ function parseDate(raw: unknown): string | null {
 }
 
 /** open_giveaway_url → resolved direct link, or '' when no direct link could be found. */
-type LinkCache = Record<string, string>;
+export type LinkCache = Record<string, string>;
 
 function linksFile(): string {
   return path.join(app.getPath('userData'), 'cache', 'links.json');
@@ -174,12 +184,14 @@ function pruneLinks(cache: LinkCache): LinkCache {
   return kept;
 }
 
-async function resolveDirectLink(openUrl: string, cache: LinkCache): Promise<string | null> {
+export async function resolveDirectLink(openUrl: string, cache: LinkCache): Promise<string | null> {
   const cached = cache[openUrl];
   if (cached !== undefined) return cached || null;
 
   let current = openUrl;
   let direct: string | null = null;
+  let lastStatus = 0;
+  let failed = false;
   try {
     for (let hop = 0; hop < 5; hop += 1) {
       const response = await fetch(current, {
@@ -191,6 +203,7 @@ async function resolveDirectLink(openUrl: string, cache: LinkCache): Promise<str
         },
         signal: AbortSignal.timeout(LINK_TIMEOUT_MS),
       });
+      lastStatus = response.status;
       await response.body?.cancel().catch(() => undefined);
       if (response.status < 300 || response.status >= 400) break;
       const location = response.headers.get('location');
@@ -199,6 +212,7 @@ async function resolveDirectLink(openUrl: string, cache: LinkCache): Promise<str
       if (next.protocol !== 'https:' && next.protocol !== 'http:') break;
       current = next.toString();
     }
+    if (lastStatus === 0 || lastStatus === 429 || lastStatus >= 500) failed = true;
     const finalUrl = new URL(current);
     const onGamerPower = matchesHost(finalUrl.hostname.toLowerCase(), 'gamerpower.com');
     direct =
@@ -207,9 +221,11 @@ async function resolveDirectLink(openUrl: string, cache: LinkCache): Promise<str
         : null;
   } catch {
     direct = null;
+    failed = true;
   }
 
-  cache[openUrl] = direct ?? '';
+  // Only remember definitive answers, so a transient failure is retried on the next refresh.
+  if (!failed) cache[openUrl] = direct ?? '';
   return direct;
 }
 
@@ -242,7 +258,6 @@ async function normalizeGiveaway(raw: RawGiveaway, linkCache: LinkCache, now: nu
     instructions: parseInstructions(raw.instructions),
     image,
     url: directUrl ?? fallbackUrl,
-    fallbackUrl,
     worth: worth.label,
     worthValue: worth.value,
     endDate,
@@ -292,7 +307,7 @@ export class GamesService {
   async getGames(force = false): Promise<GamesPayload> {
     const cached = await this.readCache();
     if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_TTL_MS) {
-      return { ...cached, source: 'cache', stale: false, error: null };
+      return { ...cached, stale: false, error: null };
     }
     if (this.inflight) return this.inflight;
     this.inflight = this.refresh(cached).finally(() => {
@@ -317,7 +332,6 @@ export class GamesService {
       const fresh: GamesPayload = {
         games,
         fetchedAt: new Date().toISOString(),
-        source: 'network',
         stale: false,
         error: null,
       };
@@ -326,7 +340,7 @@ export class GamesService {
       return fresh;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erreur inconnue';
-      if (cached) return { ...cached, source: 'cache', stale: true, error: message };
+      if (cached) return { ...cached, stale: true, error: message };
       throw new Error(message);
     }
   }

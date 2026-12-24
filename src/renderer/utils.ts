@@ -50,8 +50,6 @@ export function formatUpdatedAt(iso: string, now: number): string {
 }
 
 export interface EndInfo {
-  /** True when the offer has ended. */
-  expired: boolean;
   /** Local date and time, or "Sans date de fin". */
   full: string;
   /** Relative or absolute label, e.g. "Se termine dans 8 h" or "Fin le 3 janv. 2027". */
@@ -63,12 +61,12 @@ export interface EndInfo {
 
 export function getEndInfo(endIso: string | null, now: number): EndInfo {
   if (!endIso) {
-    return { expired: false, full: 'Sans date de fin', label: 'Sans date de fin', badge: null, tone: 'none' };
+    return { full: 'Sans date de fin', label: 'Sans date de fin', badge: null, tone: 'none' };
   }
   const end = timeValue(endIso);
   const full = formatDateTime(endIso);
   const ms = end - now;
-  if (ms <= 0) return { expired: true, full, label: 'Offre terminée', badge: null, tone: 'none' };
+  if (ms <= 0) return { full, label: 'Offre terminée', badge: null, tone: 'none' };
 
   const totalMinutes = Math.floor(ms / 60_000);
   const hours = Math.floor(totalMinutes / 60);
@@ -86,10 +84,10 @@ export function getEndInfo(endIso: string | null, now: number): EndInfo {
 
   if (ms < 2 * 86_400_000) {
     const short = duration();
-    return { expired: false, full, label: `Se termine dans ${short}`, badge: `Plus que ${short}`, tone: 'urgent' };
+    return { full, label: `Se termine dans ${short}`, badge: `Plus que ${short}`, tone: 'urgent' };
   }
   if (ms < 7 * 86_400_000) {
-    return { expired: false, full, label: `Se termine dans ${duration()}`, badge: null, tone: 'soon' };
+    return { full, label: `Se termine dans ${duration()}`, badge: null, tone: 'soon' };
   }
-  return { expired: false, full, label: `Fin le ${formatDate(endIso)}`, badge: null, tone: 'normal' };
+  return { full, label: `Fin le ${formatDate(endIso)}`, badge: null, tone: 'normal' };
 }

@@ -14,7 +14,7 @@ Application de bureau pour Linux qui liste les **jeux PC gratuits du moment** : 
 - **Fiche complète** pour chaque jeu : image, description, fournisseur, valeur, date de fin, lien direct vers la boutique.
 - **Case « Déjà vue »** sur chaque offre, enregistrée sur l'ordinateur (`~/.config/free-games/seen.json`). Elle reste cochée après un redémarrage.
 - **Onglets** *À découvrir*, *Déjà vues* et *Toutes*, avec compteurs.
-- **Recherche instantanée** (raccourci `Ctrl+K`) sur le titre, le fournisseur et la description.
+- **Recherche instantanée** (raccourci `Ctrl+K`) sur le titre, le fournisseur et les plateformes.
 - **Filtre par fournisseur** et **tri** : plus récentes, fin imminente, meilleure valeur, plus populaires, ordre alphabétique.
 - **Fenêtre de détails** : description complète et étapes pour récupérer le jeu.
 - **Actualisation** manuelle (bouton ou `F5`) et automatique toutes les 15 minutes. Cache local de 10 minutes pour un démarrage rapide et un affichage de secours hors ligne.
@@ -25,11 +25,11 @@ Application de bureau pour Linux qui liste les **jeux PC gratuits du moment** : 
 
 ### AppImage (recommandé)
 
-Téléchargez `free-games-1.0.0-x86_64.AppImage` depuis les [releases](../../releases/latest), puis :
+Téléchargez `free-games-<version>-x86_64.AppImage` depuis les [releases](https://github.com/Yatomi6/free-games/releases/latest), puis :
 
 ```bash
-chmod +x free-games-1.0.0-x86_64.AppImage
-./free-games-1.0.0-x86_64.AppImage
+chmod +x free-games-*-x86_64.AppImage
+./free-games-*-x86_64.AppImage
 ```
 
 ### Depuis les sources
@@ -48,9 +48,9 @@ Si `node_modules/electron/dist` est absent après `npm install` (les versions r�
 
 ## Données
 
-- Les offres proviennent de l'API publique [GamerPower](https://www.gamerpower.com) (`type=game`, `platform=pc`). Les descriptions et les étapes de récupération sont celles de la source, en anglais.
+- Les offres proviennent de l'API publique [GamerPower](https://www.gamerpower.com) (`type=game`, `platform=pc`). Les descriptions et les étapes de récupération sont affichées telles que fournies par la source, en anglais.
 - Le fournisseur est déduit du lien résolu et des plateformes indiquées (Epic Games Store, itch.io, IndieGala, Alienware Arena, STOVE…).
-- Les liens `gamerpower.com/open/…` sont résolus vers la page du jeu gratuit sur la boutique ; la page GamerPower sert de lien de secours.
+- Les liens `gamerpower.com/open/…` sont résolus vers la page du jeu gratuit sur la boutique ; la page GamerPower sert de lien de secours. Une résolution qui échoue pour une raison passagère n'est pas mise en cache et sera retentée à l'actualisation suivante.
 - Les offres terminées sont masquées automatiquement, y compris si la date de fin passe pendant que l'application est ouverte.
 - Fichiers locaux : `~/.config/free-games/seen.json` (cases cochées) et `~/.config/free-games/cache/` (offres et liens résolus). Aucune donnée n'est envoyée ailleurs que vers GamerPower et les boutiques.
 
@@ -65,10 +65,18 @@ src/
     preload.ts             API sécurisée exposée à l'interface (contextBridge)
     store.ts               Lecture / écriture JSON atomique
   renderer/
-    App.tsx                État, filtres, onglets, recherche, tri
-    components/            Cartes, dialogue de détails, en-têtes, icônes…
+    App.tsx                État de l'écran et orchestration
+    offersView.ts          Sélecteur pur : offres actives, recherche, onglets, tri
+    components/
+      TopBar.tsx           Barre supérieure, recherche, thème clair/sombre
+      OffersToolbar.tsx    Onglets, tri, filtres par fournisseur
+      GameCard.tsx         Carte d'offre avec case « Déjà vue »
+      GameDialog.tsx       Fenêtre de détails
+      Feedback.tsx         Squelettes, états vides, bandeau d'erreur, notification
+      Icons.tsx, Logo.tsx, ProviderAvatar.tsx
     styles.css             Thèmes clair / sombre et mise en page
     utils.ts               Dates, valeurs, compte à rebours
+public/theme-init.js       Application du thème avant le premier affichage
 scripts/                   Build esbuild, serveur de développement, postinstall
 build/                     Icône de l'application (SVG + PNG 512×512)
 docs/                      Captures d'écran du README
@@ -76,7 +84,11 @@ docs/                      Captures d'écran du README
 
 ## Sécurité
 
-- `contextIsolation` et `sandbox` activés, `nodeIntegration` désactivé.
-- L'interface ne communique avec le système que par une API étroite (`getGames`, `getSeen`, `setSeen`, `openExternal`).
-- `openExternal` n'accepte que les URL `http:` et `https:` ; toute navigation est bloquée.
-- Politique CSP stricte dans la version de production.
+- L'interface tourne avec `contextIsolation` et `sandbox` (sans accès Node), et ne communique avec le système que par une API étroite (`getGames`, `getSeen`, `setSeen`, `openExternal`).
+- `openExternal` n'accepte que les URL `http:` et `https:` ; toute navigation et toute nouvelle fenêtre sont bloquées.
+- Politique CSP stricte dans la version de production : `script-src 'self'` (aucun script inline), `connect-src 'none'`.
+- L'AppImage démarre Chromium avec `--no-sandbox` (valeur par défaut d'electron-builder pour les AppImage Linux, afin de fonctionner sans droits administrateur).
+
+## Licence
+
+[MIT](LICENSE) © Yatomi6. Les données et images des jeux appartiennent à GamerPower et à leurs éditeurs respectifs.

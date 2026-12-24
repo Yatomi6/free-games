@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outdir = path.join(root, 'dist-electron');
 
-export const mainBuildOptions = {
+const mainBuildOptions = {
   bundle: true,
   platform: 'node',
   format: 'cjs',

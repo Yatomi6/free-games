@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Application de bureau pour voir les jeux PC gratuits du moment et cocher les offres déjà vues.",
   "author": "Yatomi6",
+  "license": "MIT",
   "desktopName": "free-games.desktop",
   "private": true,
   "main": "dist-electron/main.cjs",

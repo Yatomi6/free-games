@@ -13,8 +13,6 @@ export interface Game {
   image: string;
   /** Direct link to the free game (store page), or the GamerPower page as a fallback. */
   url: string;
-  /** GamerPower page for the offer, used as a fallback and as a source link. */
-  fallbackUrl: string;
   /** Raw worth string from the API, e.g. "$6.99", or null. */
   worth: string | null;
   /** Numeric worth in the original currency, used for sorting. */
@@ -32,7 +30,6 @@ export interface GamesPayload {
   games: Game[];
   /** ISO date of the last successful network fetch. */
   fetchedAt: string;
-  source: 'network' | 'cache';
   /** True when the network failed and old cached data is shown. */
   stale: boolean;
   error: string | null;
