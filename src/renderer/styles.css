@@ -943,18 +943,6 @@ button {
   color: #ffffff;
 }
 
-.badge-permanent {
-  flex: none;
-  margin-left: auto;
-  padding: 0 10px 0 8px;
-  background: var(--success-container);
-  color: var(--success);
-}
-
-.badge-permanent svg {
-  flex: none;
-}
-
 .card-body {
   display: flex;
   flex: 1;

@@ -32,7 +32,7 @@ export function formatWorth(game: Pick<Game, 'worth' | 'worthValue'>): string | 
   return `${formatted}${currency}`.trim();
 }
 
-/** "93 410 clics", "50 chaînes en live", "1,2 M joueurs (pic)". */
+/** "93 410 clics", "50 chaînes en live". */
 export function formatPopularity(game: Pick<Game, 'popularity' | 'popularityKind'>): string | null {
   if (game.popularity === null || !game.popularityKind) return null;
   const value = game.popularity;
@@ -40,7 +40,6 @@ export function formatPopularity(game: Pick<Game, 'popularity' | 'popularityKind
   const kinds: Record<PopularityKind, string> = {
     clicks: 'clics',
     channels: `${value > 1 ? 'chaînes' : 'chaîne'} en live`,
-    players: 'joueurs (pic)',
   };
   return `${formatted} ${kinds[game.popularityKind]}`;
 }

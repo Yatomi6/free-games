@@ -203,7 +203,7 @@ function comparePopularity(a: Game, b: Game): number {
  * Gives every item a global popularity rank (1 = most popular) by merging the
  * rankings of each source: each source is sorted with its own popularity
  * metric, then sources are interleaved proportionally through percentile
- * positions. This avoids comparing clicks, live channels and players directly.
+ * positions. This avoids comparing clicks and live channels directly.
  */
 export function assignPopularityRanks(items: Game[]): void {
   const groups = new Map<OfferSource, Game[]>();

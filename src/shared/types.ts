@@ -2,7 +2,7 @@
 
 export type OfferCategory = 'game' | 'loot';
 export type OfferSource = 'gamerpower' | 'freetokeep' | 'steam' | 'twitch';
-export type PopularityKind = 'clicks' | 'channels' | 'players';
+export type PopularityKind = 'clicks' | 'channels';
 
 export interface Game {
   id: number;
@@ -31,13 +31,11 @@ export interface Game {
   endDate: string | null;
   /** ISO date when the offer was published, or null. */
   publishedAt: string | null;
-  /** Popularity value from the source (clicks, live channels or players), or null. */
+  /** Popularity value from the source (clicks or live channels), or null. */
   popularity: number | null;
   popularityKind: PopularityKind | null;
   /** Rank in the cross-source popularity ordering (1 = most popular), or null. */
   popularityRank: number | null;
-  /** True for games that are free permanently (Steam free-to-play). */
-  permanent: boolean;
   platforms: string[];
 }
 

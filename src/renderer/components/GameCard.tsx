@@ -8,7 +8,6 @@ import {
   GiftIcon,
   InfoIcon,
   OpenInNewIcon,
-  SparklesIcon,
   TagIcon,
   TimerIcon,
   TrendingUpIcon,
@@ -61,11 +60,6 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
               <CheckIcon size={14} />
               Vue
             </span>
-          ) : game.permanent ? (
-            <span className="badge badge-permanent">
-              <SparklesIcon size={14} />
-              Gratuit en permanence
-            </span>
           ) : end.badge ? (
             <span className="badge badge-urgent">
               <TimerIcon size={14} />
@@ -95,24 +89,16 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
               {lootPopularity}
             </span>
           )}
-          {game.permanent && popularity && (
-            <span className="meta-item meta-rank" title="Joueurs simultanés (pic Steam)">
-              <TrendingUpIcon size={15} />
-              {popularity}
-            </span>
-          )}
           {worth && (
             <span className="meta-item" title="Valeur estimée de l'offre">
               <TagIcon size={15} />
               Valeur {worth}
             </span>
           )}
-          {!game.permanent && (
-            <span className={`meta-item${end.tone === 'urgent' ? ' is-urgent' : ''}`} title={end.full}>
-              {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
-              {game.endDate ? `Fin le ${formatDate(game.endDate)}` : 'Sans date de fin'}
-            </span>
-          )}
+          <span className={`meta-item${end.tone === 'urgent' ? ' is-urgent' : ''}`} title={end.full}>
+            {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
+            {game.endDate ? `Fin le ${formatDate(game.endDate)}` : 'Sans date de fin'}
+          </span>
         </div>
       </div>
 

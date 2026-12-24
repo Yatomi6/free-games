@@ -24,7 +24,6 @@ const GAMERPOWER_API = 'https://www.gamerpower.com/api/giveaways';
 const GAMERPOWER_GAMES_URL = `${GAMERPOWER_API}?type=game&platform=pc&sort-by=date`;
 const GAMERPOWER_LOOT_URL = `${GAMERPOWER_API}?type=loot&sort-by=date`;
 const FREETOKEEP_URL = 'https://freetokeep.gg/api/v1/offers?limit=200';
-const STEAM_CHARTS_URL = 'https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/';
 const STEAM_SEARCH_URL =
   'https://store.steampowered.com/search/results/?query&start=0&count=100&maxprice=free&specials=1&infinite=1&cc=fr&l=french';
 const STEAM_APPDETAILS_URL = 'https://store.steampowered.com/api/appdetails';
@@ -38,7 +37,6 @@ const STEAM_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const LINK_TIMEOUT_MS = 8_000;
 const MAX_CACHED_LINKS = 1200;
-const MAX_STEAM_FREE_GAMES = 24;
 const MAX_CACHED_STEAM_APPS = 400;
 /** GamerPower loot without an end date is only kept when published within this delay. */
 const STALE_NA_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
@@ -275,7 +273,6 @@ async function normalizeGiveaway(raw: RawGiveaway, linkCache: LinkCache, now: nu
     popularity: typeof raw.users === 'number' ? raw.users : null,
     popularityKind: 'clicks',
     popularityRank: null,
-    permanent: false,
     platforms: common.platforms,
   };
 }
@@ -313,7 +310,6 @@ async function normalizeLoot(raw: RawGiveaway, linkCache: LinkCache, now: number
     popularity: typeof raw.users === 'number' ? raw.users : null,
     popularityKind: 'clicks',
     popularityRank: null,
-    permanent: false,
     platforms: common.platforms,
   };
 }
@@ -425,7 +421,6 @@ async function fetchFreeToKeepGames(now: number): Promise<Game[]> {
       popularity: null,
       popularityKind: null,
       popularityRank: null,
-      permanent: false,
       platforms: ['PC', provider],
     });
   }
@@ -433,7 +428,7 @@ async function fetchFreeToKeepGames(now: number): Promise<Game[]> {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Steam (free-to-play games, 100 % off games and free DLC)                   */
+/* Steam (100 % off games and free DLC)                                       */
 /* -------------------------------------------------------------------------- */
 
 interface SteamAppInfo {
@@ -537,51 +532,6 @@ async function fetchSteamApp(appid: number, cache: SteamCache, force = false): P
   }
 }
 
-async function fetchSteamFreeGames(cache: SteamCache): Promise<Game[]> {
-  const payload = await fetchJson(STEAM_CHARTS_URL);
-  const ranks = (payload as { response?: { ranks?: { rank?: unknown; appid?: unknown; peak_in_game?: unknown }[] } })
-    ?.response?.ranks;
-  if (!Array.isArray(ranks)) throw new Error('Réponse inattendue de Steam.');
-  const valid = ranks.filter(
-    (rank): rank is { rank?: unknown; appid: number; peak_in_game?: unknown } =>
-      typeof rank?.appid === 'number' && Number.isInteger(rank.appid) && rank.appid > 0,
-  );
-
-  const found: Game[] = [];
-  for (let index = 0; index < valid.length && found.length < MAX_STEAM_FREE_GAMES; index += 4) {
-    const batch = valid.slice(index, index + 4);
-    const apps = await Promise.all(batch.map((rank) => fetchSteamApp(rank.appid, cache)));
-    for (let offset = 0; offset < batch.length && found.length < MAX_STEAM_FREE_GAMES; offset += 1) {
-      const app = apps[offset];
-      const rank = batch[offset];
-      if (!app || !app.isFree || app.type !== 'game' || isSoftwareApp(app)) continue;
-      found.push({
-        id: ID_BASE.steam + rank.appid,
-        category: 'game',
-        title: app.name,
-        gameName: null,
-        provider: 'Steam',
-        providerKey: 'steam',
-        source: 'steam',
-        description: app.description,
-        instructions: ["Ouvrir la page Steam du jeu et cliquer sur « Jouer » pour l'installer gratuitement."],
-        image: app.image,
-        url: `https://store.steampowered.com/app/${rank.appid}/`,
-        worth: null,
-        worthValue: null,
-        endDate: null,
-        publishedAt: null,
-        popularity: typeof rank.peak_in_game === 'number' ? rank.peak_in_game : null,
-        popularityKind: 'players',
-        popularityRank: null,
-        permanent: true,
-        platforms: ['PC', 'Steam'],
-      });
-    }
-  }
-  return found;
-}
-
 async function fetchSteamSpecials(cache: SteamCache): Promise<{ games: Game[]; dlc: Game[] }> {
   const payload = await fetchJson(STEAM_SEARCH_URL);
   const html = (payload as { results_html?: unknown })?.results_html;
@@ -633,7 +583,6 @@ async function fetchSteamSpecials(cache: SteamCache): Promise<{ games: Game[]; d
         instructions: [
           "Ouvrir la page Steam du contenu et cliquer sur « Ajouter au compte » (ou « Jouer » si le jeu de base est déjà installé).",
         ],
-        permanent: false,
       });
     } else if (app.type === 'game' && !isSoftwareApp(app)) {
       games.push({
@@ -642,7 +591,6 @@ async function fetchSteamSpecials(cache: SteamCache): Promise<{ games: Game[]; d
         title: app.name,
         gameName: null,
         instructions: ["Ouvrir la page Steam du jeu et cliquer sur « Ajouter au compte » pour le conserver gratuitement."],
-        permanent: false,
       });
     }
   });
@@ -816,7 +764,6 @@ async function fetchTwitchDrops(now: number, cache: TwitchCache): Promise<Game[]
         popularity: Array.isArray(campaign.liveChannels) ? campaign.liveChannels.length : null,
         popularityKind: 'channels',
         popularityRank: null,
-        permanent: false,
         platforms: [],
       });
     }
@@ -868,11 +815,10 @@ async function fetchCatalogFromNetwork(
   const steamCache = await readJson<SteamCache>(steamCacheFile(), {});
   const twitchCache = await readTwitchCache();
 
-  const [gpGamesResult, freeToKeepResult, steamGamesResult, gpLootResult, twitchResult, steamSpecialsResult] =
+  const [gpGamesResult, freeToKeepResult, gpLootResult, twitchResult, steamSpecialsResult] =
     await Promise.allSettled([
       fetchGamerPowerGames(linkCache, now),
       fetchFreeToKeepGames(now),
-      fetchSteamFreeGames(steamCache),
       fetchGamerPowerLoot(linkCache, now),
       fetchTwitchDrops(now, twitchCache),
       fetchSteamSpecials(steamCache),
@@ -907,13 +853,6 @@ async function fetchCatalogFromNetwork(
   const twitchLoot =
     twitchResult.status === 'fulfilled' ? twitchResult.value : keepPrevious('twitch', 'loot', 'Twitch Drops');
 
-  let steamFreeGames: Game[];
-  if (steamGamesResult.status === 'fulfilled') {
-    steamFreeGames = steamGamesResult.value;
-  } else {
-    failures.push('Steam (gratuits)');
-    steamFreeGames = previousGames('steam').filter((item) => item.permanent);
-  }
   let steamPromoGames: Game[];
   let steamDlc: Game[];
   if (steamSpecialsResult.status === 'fulfilled') {
@@ -921,11 +860,11 @@ async function fetchCatalogFromNetwork(
     steamDlc = steamSpecialsResult.value.dlc;
   } else {
     failures.push('Steam (promotions)');
-    steamPromoGames = previousGames('steam').filter((item) => !item.permanent);
+    steamPromoGames = previousGames('steam');
     steamDlc = previousLoot('steam');
   }
 
-  const games = dedupeGames([...gpGames, ...freeToKeepGames, ...steamPromoGames, ...steamFreeGames]);
+  const games = dedupeGames([...gpGames, ...freeToKeepGames, ...steamPromoGames]);
   const loot = dedupeLoot([...gpLoot, ...twitchLoot], steamDlc);
   assignPopularityRanks(games);
   assignPopularityRanks(loot);
@@ -965,8 +904,11 @@ export class GamesService {
       Array.isArray(stored.loot) &&
       typeof stored.fetchedAt === 'string'
     ) {
-      this.memory = stored;
-      return stored;
+      // Older versions listed permanent Steam free-to-play games: drop them from old caches.
+      const games = stored.games.filter((item) => (item as { permanent?: unknown }).permanent !== true);
+      const clean = games.length === stored.games.length ? stored : { ...stored, games };
+      this.memory = clean;
+      return clean;
     }
     return null;
   }

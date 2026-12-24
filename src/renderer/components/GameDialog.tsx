@@ -8,7 +8,6 @@ import {
   GamepadIcon,
   GiftIcon,
   OpenInNewIcon,
-  SparklesIcon,
   TagIcon,
   TimerIcon,
   TrendingUpIcon,
@@ -48,11 +47,7 @@ export function GameDialog({ game, seen, now, onToggleSeen, onOpenLink, onClose 
     (platform) => !/^(pc|drm-free)$/i.test(platform) && platform.toLowerCase() !== providerName,
   );
   const checkboxId = `dialog-seen-${game.id}`;
-  const stepsTitle = isLoot
-    ? 'Comment obtenir ce bonus'
-    : game.permanent
-      ? 'Comment jouer gratuitement'
-      : 'Comment récupérer le jeu';
+  const stepsTitle = isLoot ? 'Comment obtenir ce bonus' : 'Comment récupérer le jeu';
 
   return (
     <dialog
@@ -115,26 +110,17 @@ export function GameDialog({ game, seen, now, onToggleSeen, onOpenLink, onClose 
                 Valeur {worth}
               </span>
             )}
-            {game.permanent ? (
-              <span className="meta-pill green">
-                <SparklesIcon size={15} />
-                Gratuit en permanence
+            <span
+              className={`meta-pill${end.tone === 'urgent' ? ' warn' : end.tone === 'soon' ? ' warn-soft' : ''}`}
+            >
+              {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
+              {end.label}
+            </span>
+            {game.endDate && (end.tone === 'urgent' || end.tone === 'soon') && (
+              <span className="meta-pill">
+                <ClockIcon size={15} />
+                Fin le {formatDate(game.endDate)}
               </span>
-            ) : (
-              <>
-                <span
-                  className={`meta-pill${end.tone === 'urgent' ? ' warn' : end.tone === 'soon' ? ' warn-soft' : ''}`}
-                >
-                  {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
-                  {end.label}
-                </span>
-                {game.endDate && (
-                  <span className="meta-pill">
-                    <ClockIcon size={15} />
-                    Fin le {formatDate(game.endDate)}
-                  </span>
-                )}
-              </>
             )}
           </div>
 
