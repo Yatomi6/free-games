@@ -1,0 +1,29 @@
+appId: io.github.yatomi6.freegames
+productName: Jeux Gratuits
+copyright: Copyright © 2026 Yatomi6
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asar: true
+linux:
+  target:
+    - AppImage
+  executableName: free-games
+  artifactName: free-games-${version}-${arch}.${ext}
+  icon: build/icon.png
+  category: Game
+  syncDesktopName: true
+  synopsis: Les jeux PC gratuits du moment
+  description: Application de bureau qui liste les jeux PC gratuits en ce moment, avec images, descriptions, fournisseur et lien direct. Cochez les offres déjà vues.
+  maintainer: Yatomi6
+  desktop:
+    entry:
+      Name: Jeux Gratuits
+      Comment: Les jeux PC gratuits du moment
+      Categories: Game;
+      Keywords: jeux;gratuit;giveaway;free;games;
+      StartupWMClass: free-games
