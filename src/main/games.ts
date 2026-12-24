@@ -434,9 +434,7 @@ async function fetchFreeToKeepGames(now: number): Promise<Game[]> {
 interface SteamAppInfo {
   at: number;
   type: string;
-  /** Steam "is_free" flag: free-to-play games and always-free content. */
-  isFree: boolean;
-  /** Free right now: free-to-play or 100 % off promotion. */
+  /** True for a 100 % off promotion (paid item whose final price is 0). */
   freeNow: boolean;
   name: string;
   description: string;
@@ -505,8 +503,7 @@ async function fetchSteamApp(appid: number, cache: SteamCache, force = false): P
     const genres = Array.isArray(data.genres)
       ? (data.genres as { description?: unknown }[]).map((genre) => cleanText(genre?.description)).filter(Boolean)
       : [];
-    const isFree = data.is_free === true;
-    const freeNow = isFree || price?.final === 0 || price?.discount_percent === 100;
+    const freeNow = price?.final === 0 || price?.discount_percent === 100;
     const rawPrice = cleanText(price?.initial_formatted);
     const priceLabel = rawPrice && !/^gratuit$/i.test(rawPrice) ? rawPrice.replace(/€/, ' €').trim() : null;
     const worth = priceLabel ? parseWorth(priceLabel) : { label: null, value: null };
@@ -515,7 +512,6 @@ async function fetchSteamApp(appid: number, cache: SteamCache, force = false): P
     const info: SteamAppInfo = {
       at: Date.now(),
       type: cleanText(data.type) || 'unknown',
-      isFree,
       freeNow,
       name: decodeEntities(cleanText(data.name)) || `App Steam ${appid}`,
       description: decodeEntities(cleanText(data.short_description)),
@@ -813,6 +809,10 @@ async function fetchCatalogFromNetwork(
   const now = Date.now();
   const linkCache = await readJson<LinkCache>(linksFile(), {});
   const steamCache = await readJson<SteamCache>(steamCacheFile(), {});
+  // Drop entries written by older versions (free-to-play games from the removed charts source).
+  for (const key of Object.keys(steamCache)) {
+    if ('isFree' in (steamCache[key] as object)) delete steamCache[key];
+  }
   const twitchCache = await readTwitchCache();
 
   const [gpGamesResult, freeToKeepResult, gpLootResult, twitchResult, steamSpecialsResult] =
@@ -904,10 +904,16 @@ export class GamesService {
       Array.isArray(stored.loot) &&
       typeof stored.fetchedAt === 'string'
     ) {
-      // Older versions listed permanent Steam free-to-play games: drop them from old caches.
       const games = stored.games.filter((item) => (item as { permanent?: unknown }).permanent !== true);
-      const clean = games.length === stored.games.length ? stored : { ...stored, games };
+      if (games.length === stored.games.length) {
+        this.memory = stored;
+        return stored;
+      }
+      // Older versions listed permanent Steam free-to-play games: drop them, rebuild ranks and save.
+      assignPopularityRanks(games);
+      const clean: CatalogPayload = { ...stored, games };
       this.memory = clean;
+      await writeJson(this.cacheFile, clean).catch(() => undefined);
       return clean;
     }
     return null;
