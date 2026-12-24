@@ -56,7 +56,7 @@ async function openExternalSafe(rawUrl: unknown): Promise<boolean> {
 }
 
 function registerIpc(): void {
-  ipcMain.handle(IPC.getGames, (_event, force: unknown) => gamesService.getGames(force === true));
+  ipcMain.handle(IPC.getCatalog, (_event, force: unknown) => gamesService.getCatalog(force === true));
 
   ipcMain.handle(IPC.getSeen, () => seenQueue.then(readSeen));
 

@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Game, GamesPayload, SeenMap } from '../shared/types';
+import type { CatalogPayload, Game, SeenMap } from '../shared/types';
 import { EmptyState, ErrorBanner, SkeletonCard, Snackbar, type SnackbarState } from './components/Feedback';
 import { GameCard } from './components/GameCard';
 import { GameDialog } from './components/GameDialog';
-import { CheckCircleIcon, ErrorIcon, GiftIcon, InboxIcon, SearchIcon } from './components/Icons';
+import { CheckCircleIcon, ErrorIcon, GiftIcon, InboxIcon, SearchIcon, SparklesIcon } from './components/Icons';
 import { OffersToolbar } from './components/OffersToolbar';
+import { SectionNav } from './components/SectionNav';
 import { TopBar } from './components/TopBar';
-import { deriveOffersView, isGameActive, type SortKey, type TabKey } from './offersView';
+import { deriveOffersView, isGameActive, type SectionKey, type SortKey, type TabKey } from './offersView';
 import { formatUpdatedAt } from './utils';
 
 const AUTO_REFRESH_MS = 15 * 60 * 1000;
-const GAMERPOWER_URL = 'https://www.gamerpower.com';
 const LOAD_ERROR = 'Impossible de récupérer les offres. Vérifiez votre connexion internet, puis réessayez.';
+const SOURCE_LINKS = [
+  { label: 'GamerPower', url: 'https://www.gamerpower.com' },
+  { label: 'freetokeep.gg', url: 'https://freetokeep.gg' },
+  { label: 'Steam', url: 'https://store.steampowered.com' },
+  { label: 'dropsalerts.com', url: 'https://dropsalerts.com' },
+];
 
 function setSeenValue(map: SeenMap, id: number, value: boolean): SeenMap {
   const key = String(id);
@@ -22,11 +28,12 @@ function setSeenValue(map: SeenMap, id: number, value: boolean): SeenMap {
 }
 
 export function App() {
-  const [payload, setPayload] = useState<GamesPayload | null>(null);
+  const [payload, setPayload] = useState<CatalogPayload | null>(null);
   const [seen, setSeen] = useState<SeenMap>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [section, setSection] = useState<SectionKey>('games');
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<TabKey>('unseen');
   const [providerKey, setProviderKey] = useState('all');
@@ -39,17 +46,17 @@ export function App() {
 
   const dismissSnackbar = useCallback(() => setSnackbar(null), []);
 
-  // Initial load: games (cache or network) and the checked offers.
+  // Initial load: catalog (cache or network) and the checked offers.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [gamesPayload, seenMap] = await Promise.all([
-          window.freeGames.getGames(false),
+        const [catalog, seenMap] = await Promise.all([
+          window.freeGames.getCatalog(false),
           window.freeGames.getSeen(),
         ]);
         if (cancelled) return;
-        setPayload(gamesPayload);
+        setPayload(catalog);
         setSeen(seenMap);
       } catch {
         if (!cancelled) setLoadError(LOAD_ERROR);
@@ -73,7 +80,7 @@ export function App() {
     busyRef.current = true;
     if (showProgress) setRefreshing(true);
     try {
-      const fresh = await window.freeGames.getGames(force);
+      const fresh = await window.freeGames.getCatalog(force);
       setPayload(fresh);
       setLoadError(null);
       setNow(Date.now());
@@ -113,6 +120,19 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [manualRefresh]);
 
+  const switchSection = useCallback(
+    (next: SectionKey) => {
+      if (next === section) return;
+      setSection(next);
+      setQuery('');
+      setTab('unseen');
+      setProviderKey('all');
+      setSortKey(next === 'loot' ? 'popular' : 'recent');
+      setSelected(null);
+    },
+    [section],
+  );
+
   const applySeenLocal = useCallback((id: number, value: boolean) => {
     setSeen((previous) => setSeenValue(previous, id, value));
   }, []);
@@ -133,11 +153,10 @@ export function App() {
       applySeenLocal(game.id, next);
       void commitSeen(game.id, next);
       if (silent) return;
+      const listName = game.category === 'loot' ? 'bonus à découvrir' : 'offres à découvrir';
       setSnackbar({
         key: Date.now(),
-        message: next
-          ? `« ${game.title} » marqué comme vu`
-          : `« ${game.title} » remis dans les offres à découvrir`,
+        message: next ? `« ${game.title} » marqué comme vu` : `« ${game.title} » remis dans les ${listName}`,
         actionLabel: 'Annuler',
         onAction: () => {
           applySeenLocal(game.id, !next);
@@ -153,23 +172,34 @@ export function App() {
   }, []);
 
   const allGames = useMemo(() => payload?.games ?? [], [payload]);
+  const allLoot = useMemo(() => payload?.loot ?? [], [payload]);
+  const isLoot = section === 'loot';
+  const items = isLoot ? allLoot : allGames;
   const seenIds = useMemo(() => new Set(Object.keys(seen)), [seen]);
   const isSeen = useCallback((game: Game) => seenIds.has(String(game.id)), [seenIds]);
 
-  // Forget a provider filter when its last offer disappears.
+  // Forget a provider filter when its last offer disappears from the section.
   useEffect(() => {
     if (
       providerKey !== 'all' &&
       payload &&
-      !payload.games.some((game) => game.providerKey === providerKey && isGameActive(game, now))
+      !items.some((game) => game.providerKey === providerKey && isGameActive(game, now))
     ) {
       setProviderKey('all');
     }
-  }, [providerKey, payload, now]);
+  }, [providerKey, payload, items, now]);
+
+  const sectionCounts = useMemo<Record<SectionKey, number>>(
+    () => ({
+      games: allGames.filter((game) => isGameActive(game, now)).length,
+      loot: allLoot.filter((game) => isGameActive(game, now)).length,
+    }),
+    [allGames, allLoot, now],
+  );
 
   const view = useMemo(
-    () => deriveOffersView({ games: allGames, seen, query, tab, providerKey, sortKey, now }),
-    [allGames, seen, query, tab, providerKey, sortKey, now],
+    () => deriveOffersView({ games: items, seen, query, tab, providerKey, sortKey, now }),
+    [items, seen, query, tab, providerKey, sortKey, now],
   );
 
   const resetFilters = useCallback(() => {
@@ -180,20 +210,42 @@ export function App() {
 
   const errorMessage =
     loadError ??
-    (payload?.stale ? 'Impossible d’actualiser les offres. Les dernières données enregistrées sont affichées.' : null);
+    (payload?.stale
+      ? 'Impossible d’actualiser les offres. Les dernières données enregistrées sont affichées.'
+      : (payload?.error ?? null));
 
   const subtitle =
     loading && !payload
-      ? 'Chargement des offres…'
+      ? isLoot
+        ? 'Chargement des bonus en jeu…'
+        : 'Chargement des offres…'
       : payload
-        ? `${view.activeCount} ${view.activeCount > 1 ? 'jeux PC offerts' : 'jeu PC offert'} en ce moment · ${
-            payload.stale ? 'dernière mise à jour' : 'mis à jour'
-          } ${formatUpdatedAt(payload.fetchedAt, now)}`
-        : 'Les jeux PC gratuits à récupérer en ce moment.';
+        ? `${view.activeCount} ${
+            isLoot
+              ? 'bonus en jeu'
+              : view.activeCount > 1
+                ? 'jeux PC gratuits'
+                : 'jeu PC gratuit'
+          } en ce moment · ${payload.stale ? 'dernière mise à jour' : 'mis à jour'} ${formatUpdatedAt(
+            payload.fetchedAt,
+            now,
+          )}`
+        : isLoot
+          ? 'Les bonus gratuits en jeu à récupérer en ce moment.'
+          : 'Les jeux PC gratuits à récupérer en ce moment.';
 
   function renderEmpty() {
     if (view.activeCount === 0) {
-      return (
+      return isLoot ? (
+        <EmptyState
+          icon={<SparklesIcon size={40} />}
+          title="Aucun bonus en jeu en ce moment"
+          text="Aucun bonus gratuit n'est proposé pour le moment. Revenez un peu plus tard ou actualisez les offres."
+          actionLabel="Actualiser"
+          onAction={manualRefresh}
+          busy={refreshing}
+        />
+      ) : (
         <EmptyState
           icon={<GiftIcon size={40} />}
           title="Aucune offre en ce moment"
@@ -209,7 +261,11 @@ export function App() {
         <EmptyState
           icon={<SearchIcon size={38} />}
           title="Aucun résultat"
-          text={`Aucun jeu ne correspond à « ${query.trim()} ». Essayez un autre titre ou un nom de fournisseur.`}
+          text={
+            isLoot
+              ? `Aucun bonus ne correspond à « ${query.trim()} ». Essayez un autre nom de jeu ou de récompense.`
+              : `Aucun jeu ne correspond à « ${query.trim()} ». Essayez un autre titre ou un nom de fournisseur.`
+          }
           actionLabel="Effacer la recherche"
           onAction={() => setQuery('')}
         />
@@ -217,7 +273,15 @@ export function App() {
     }
     if (view.searchedByTabCount === 0) {
       if (tab === 'seen') {
-        return (
+        return isLoot ? (
+          <EmptyState
+            icon={<CheckCircleIcon size={40} />}
+            title="Aucun bonus déjà vu"
+            text="Cochez « Déjà vu » sur un bonus pour le retrouver ici plus tard."
+            actionLabel="Voir les bonus à découvrir"
+            onAction={() => setTab('unseen')}
+          />
+        ) : (
           <EmptyState
             icon={<CheckCircleIcon size={40} />}
             title="Aucune offre déjà vue"
@@ -233,7 +297,7 @@ export function App() {
             icon={<CheckCircleIcon size={40} />}
             title="Tout est à jour pour ce fournisseur"
             text="Vous avez déjà vu toutes ses offres. Essayez un autre fournisseur ou affichez toutes les offres."
-            actionLabel="Afficher toutes les offres"
+            actionLabel={isLoot ? 'Afficher tous les bonus' : 'Afficher toutes les offres'}
             onAction={() => setTab('all')}
           />
         );
@@ -242,8 +306,12 @@ export function App() {
         <EmptyState
           icon={<CheckCircleIcon size={40} />}
           title="Tout est à jour !"
-          text="Vous avez déjà vu toutes les offres disponibles. Les nouvelles offres apparaîtront ici dès leur publication."
-          actionLabel="Afficher toutes les offres"
+          text={
+            isLoot
+              ? 'Vous avez déjà vu tous les bonus disponibles. Les nouveaux bonus apparaîtront ici dès leur publication.'
+              : 'Vous avez déjà vu toutes les offres disponibles. Les nouvelles offres apparaîtront ici dès leur publication.'
+          }
+          actionLabel={isLoot ? 'Afficher tous les bonus' : 'Afficher toutes les offres'}
           onAction={() => setTab('all')}
         />
       );
@@ -251,8 +319,8 @@ export function App() {
     return (
       <EmptyState
         icon={<InboxIcon size={40} />}
-        title="Aucune offre ici"
-        text="Aucune offre ne correspond aux filtres sélectionnés."
+        title={isLoot ? 'Aucun bonus ici' : 'Aucune offre ici'}
+        text="Aucun résultat ne correspond aux filtres sélectionnés."
         actionLabel="Réinitialiser les filtres"
         onAction={resetFilters}
       />
@@ -277,9 +345,11 @@ export function App() {
       )}
 
       <main className="page">
+        <SectionNav section={section} onSectionChange={switchSection} counts={sectionCounts} />
+
         <div className="page-head">
           <div>
-            <h1>Jeux gratuits du moment</h1>
+            <h1>{isLoot ? 'Bonus gratuits en jeu' : 'Jeux gratuits du moment'}</h1>
             <p className="page-sub">{subtitle}</p>
           </div>
         </div>
@@ -304,6 +374,7 @@ export function App() {
         ) : (
           <>
             <OffersToolbar
+              section={section}
               tab={tab}
               onTabChange={setTab}
               tabCounts={view.tabCounts}
@@ -315,7 +386,11 @@ export function App() {
               providerTotal={view.searchedByTabCount}
             />
 
-            <section className="grid" aria-busy={refreshing} aria-label="Offres de jeux gratuits">
+            <section
+              className="grid"
+              aria-busy={refreshing}
+              aria-label={isLoot ? 'Bonus gratuits en jeu' : 'Offres de jeux gratuits'}
+            >
               {view.visibleGames.map((game) => (
                 <GameCard
                   key={game.id}
@@ -336,13 +411,18 @@ export function App() {
       <footer className="page-footer">
         <span>
           Données fournies par{' '}
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => void window.freeGames.openExternal(GAMERPOWER_URL).catch(() => undefined)}
-          >
-            GamerPower
-          </button>
+          {SOURCE_LINKS.map((source, index) => (
+            <span key={source.url}>
+              {index > 0 && (index === SOURCE_LINKS.length - 1 ? ' et ' : ', ')}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => void window.freeGames.openExternal(source.url).catch(() => undefined)}
+              >
+                {source.label}
+              </button>
+            </span>
+          ))}
           . Les offres s'ouvrent dans votre navigateur.
         </span>
         <span className="footer-sep" aria-hidden="true">

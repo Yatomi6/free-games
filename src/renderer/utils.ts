@@ -1,4 +1,4 @@
-import type { Game } from '../shared/types';
+import type { Game, OfferSource, PopularityKind } from '../shared/types';
 
 /** Lowercases and removes accents so searches ignore case and diacritics. */
 export function normalizeText(value: string): string {
@@ -15,6 +15,8 @@ export function timeValue(iso: string | null): number {
 }
 
 const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const compactFormat = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+const fullNumberFormat = new Intl.NumberFormat('fr-FR');
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
@@ -28,6 +30,29 @@ export function formatWorth(game: Pick<Game, 'worth' | 'worthValue'>): string | 
   else if (game.worth.includes('€')) currency = ' €';
   else if (game.worth.includes('£')) currency = ' £';
   return `${formatted}${currency}`.trim();
+}
+
+/** "93 410 clics", "50 chaînes en live", "1,2 M joueurs (pic)". */
+export function formatPopularity(game: Pick<Game, 'popularity' | 'popularityKind'>): string | null {
+  if (game.popularity === null || !game.popularityKind) return null;
+  const value = game.popularity;
+  const formatted = value >= 10_000 ? compactFormat.format(value) : fullNumberFormat.format(value);
+  const kinds: Record<PopularityKind, string> = {
+    clicks: 'clics',
+    channels: `${value > 1 ? 'chaînes' : 'chaîne'} en live`,
+    players: 'joueurs (pic)',
+  };
+  return `${formatted} ${kinds[game.popularityKind]}`;
+}
+
+export function sourceLabel(source: OfferSource): string {
+  const labels: Record<OfferSource, string> = {
+    gamerpower: 'GamerPower',
+    freetokeep: 'freetokeep.gg',
+    steam: 'Steam',
+    twitch: 'dropsalerts.com',
+  };
+  return labels[source];
 }
 
 export function formatDate(iso: string): string {

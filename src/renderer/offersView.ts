@@ -1,6 +1,7 @@
 import type { Game, SeenMap } from '../shared/types';
 import { normalizeText, timeValue } from './utils';
 
+export type SectionKey = 'games' | 'loot';
 export type TabKey = 'unseen' | 'seen' | 'all';
 export type SortKey = 'recent' | 'ending' | 'value' | 'popular' | 'alpha';
 
@@ -11,11 +12,11 @@ export interface ProviderChip {
 }
 
 export interface OffersView {
-  /** Games whose end date has not passed. */
+  /** Offers whose end date has not passed. */
   activeCount: number;
-  /** Active games matching the search query. */
+  /** Active offers matching the search query. */
   searchedCount: number;
-  /** Games in the current tab, before the provider filter. */
+  /** Offers in the current tab, before the provider filter. */
   searchedByTabCount: number;
   tabCounts: Record<TabKey, number>;
   providerChips: ProviderChip[];
@@ -39,9 +40,13 @@ export function isGameActive(game: Game, now: number): boolean {
 function sortGames(games: Game[], sortKey: SortKey): Game[] {
   const list = [...games];
   const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' });
+  const rank = (game: Game) => game.popularityRank ?? Number.MAX_SAFE_INTEGER;
   switch (sortKey) {
     case 'recent':
-      list.sort((a, b) => timeValue(b.publishedAt) - timeValue(a.publishedAt) || b.id - a.id);
+      list.sort(
+        (a, b) =>
+          timeValue(b.publishedAt) - timeValue(a.publishedAt) || rank(a) - rank(b) || b.id - a.id,
+      );
       break;
     case 'ending':
       list.sort((a, b) => {
@@ -54,7 +59,10 @@ function sortGames(games: Game[], sortKey: SortKey): Game[] {
       list.sort((a, b) => (b.worthValue ?? -1) - (a.worthValue ?? -1) || byTitle(a, b));
       break;
     case 'popular':
-      list.sort((a, b) => (b.popularity ?? -1) - (a.popularity ?? -1) || byTitle(a, b));
+      list.sort(
+        (a, b) =>
+          rank(a) - rank(b) || (b.popularity ?? -1) - (a.popularity ?? -1) || byTitle(a, b),
+      );
       break;
     case 'alpha':
       list.sort(byTitle);
@@ -64,8 +72,8 @@ function sortGames(games: Game[], sortKey: SortKey): Game[] {
 }
 
 /**
- * Single pure selector for the whole offers screen: active games, search
- * (title, provider, platforms), tabs, provider chips and sorting.
+ * Single pure selector for the whole screen: active offers, search (title,
+ * game, provider, platforms), tabs, provider chips and sorting.
  */
 export function deriveOffersView({ games, seen, query, tab, providerKey, sortKey, now }: OffersViewParams): OffersView {
   const seenIds = new Set(Object.keys(seen));
@@ -74,7 +82,9 @@ export function deriveOffersView({ games, seen, query, tab, providerKey, sortKey
   const needle = normalizeText(query.trim());
   const searched = needle
     ? active.filter((game) =>
-        normalizeText(`${game.title} ${game.provider} ${game.platforms.join(' ')}`).includes(needle),
+        normalizeText(
+          `${game.title} ${game.gameName ?? ''} ${game.provider} ${game.platforms.join(' ')}`,
+        ).includes(needle),
       )
     : active;
 

@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import type { Game } from '../../shared/types';
-import { formatDate, formatWorth, getEndInfo } from '../utils';
-import { CheckIcon, ClockIcon, GiftIcon, InfoIcon, OpenInNewIcon, TagIcon, TimerIcon } from './Icons';
+import { formatDate, formatPopularity, formatWorth, getEndInfo } from '../utils';
+import {
+  CheckIcon,
+  ClockIcon,
+  GamepadIcon,
+  GiftIcon,
+  InfoIcon,
+  OpenInNewIcon,
+  SparklesIcon,
+  TagIcon,
+  TimerIcon,
+  TrendingUpIcon,
+} from './Icons';
 import { ProviderAvatar } from './ProviderAvatar';
 
 interface GameCardProps {
@@ -17,6 +28,10 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
   const [imageFailed, setImageFailed] = useState(false);
   const end = getEndInfo(game.endDate, now);
   const worth = formatWorth(game);
+  const popularity = formatPopularity(game);
+  const rankLabel = game.category === 'loot' && game.popularityRank !== null ? `N°${game.popularityRank}` : '';
+  const lootPopularity = [rankLabel, popularity].filter(Boolean).join(' · ');
+  const isLoot = game.category === 'loot';
   const checkboxId = `seen-${game.id}`;
 
   return (
@@ -46,6 +61,11 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
               <CheckIcon size={14} />
               Vue
             </span>
+          ) : game.permanent ? (
+            <span className="badge badge-permanent">
+              <SparklesIcon size={14} />
+              Gratuit en permanence
+            </span>
           ) : end.badge ? (
             <span className="badge badge-urgent">
               <TimerIcon size={14} />
@@ -56,21 +76,43 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
       </div>
 
       <div className="card-body">
+        {game.gameName && (
+          <p className="card-game" title={game.gameName}>
+            <GamepadIcon size={14} />
+            <span>{game.gameName}</span>
+          </p>
+        )}
         <button type="button" className="card-title" onClick={() => onOpenDetails(game)} title={game.title}>
           {game.title}
         </button>
-        <p className="card-desc">{game.description || 'Aucune description fournie pour ce jeu.'}</p>
+        <p className="card-desc">
+          {game.description || (isLoot ? 'Aucune description fournie pour ce bonus.' : 'Aucune description fournie pour ce jeu.')}
+        </p>
         <div className="card-meta">
+          {isLoot && lootPopularity && (
+            <span className="meta-item meta-rank" title="Classement par popularité">
+              <TrendingUpIcon size={15} />
+              {lootPopularity}
+            </span>
+          )}
+          {game.permanent && popularity && (
+            <span className="meta-item meta-rank" title="Joueurs simultanés (pic Steam)">
+              <TrendingUpIcon size={15} />
+              {popularity}
+            </span>
+          )}
           {worth && (
-            <span className="meta-item" title="Valeur estimée du jeu">
+            <span className="meta-item" title="Valeur estimée de l'offre">
               <TagIcon size={15} />
               Valeur {worth}
             </span>
           )}
-          <span className={`meta-item${end.tone === 'urgent' ? ' is-urgent' : ''}`} title={end.full}>
-            {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
-            {game.endDate ? `Fin le ${formatDate(game.endDate)}` : 'Sans date de fin'}
-          </span>
+          {!game.permanent && (
+            <span className={`meta-item${end.tone === 'urgent' ? ' is-urgent' : ''}`} title={end.full}>
+              {end.tone === 'urgent' ? <TimerIcon size={15} /> : <ClockIcon size={15} />}
+              {game.endDate ? `Fin le ${formatDate(game.endDate)}` : 'Sans date de fin'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -85,7 +127,7 @@ export function GameCard({ game, seen, now, onToggleSeen, onOpenDetails, onOpenL
           <span className="check-box">
             <CheckIcon size={14} />
           </span>
-          <span className="check-label">Déjà vue</span>
+          <span className="check-label">{isLoot ? 'Déjà vu' : 'Déjà vue'}</span>
         </label>
         <span className="spacer" />
         <button type="button" className="btn btn-text btn-sm" onClick={() => onOpenDetails(game)}>

@@ -15,6 +15,8 @@ const COLORS: Record<string, string> = {
   fanatical: '#e8710a',
   gmg: '#d84315',
   square: '#8e244d',
+  twitch: '#9146ff',
+  gamerpower: '#e65100',
   other: '#5f6368',
 };
 

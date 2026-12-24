@@ -17,13 +17,13 @@ linux:
   icon: build/icon.png
   category: Game
   syncDesktopName: true
-  synopsis: Les jeux PC gratuits du moment
-  description: Application de bureau qui liste les jeux PC gratuits en ce moment, avec images, descriptions, fournisseur et lien direct. Cochez les offres déjà vues.
+  synopsis: Les jeux PC gratuits et bonus en jeu du moment
+  description: Application de bureau qui liste les jeux PC gratuits et les bonus gratuits en jeu (skins, emotes, DLC, codes) en ce moment, avec images, descriptions, fournisseur, classement par popularité et lien direct. Cochez les offres déjà vues.
   maintainer: Yatomi6
   desktop:
     entry:
       Name: Jeux Gratuits
-      Comment: Les jeux PC gratuits du moment
+      Comment: Les jeux PC gratuits et bonus en jeu du moment
       Categories: Game;
-      Keywords: jeux;gratuit;giveaway;free;games;
+      Keywords: jeux;gratuit;giveaway;free;games;bonus;loot;steam;twitch;drops;
       StartupWMClass: free-games

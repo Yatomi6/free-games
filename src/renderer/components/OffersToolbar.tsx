@@ -1,22 +1,39 @@
-import type { ProviderChip, SortKey, TabKey } from '../offersView';
+import type { ProviderChip, SectionKey, SortKey, TabKey } from '../offersView';
 import { ChevronDownIcon } from './Icons';
 import { ProviderAvatar } from './ProviderAvatar';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'unseen', label: 'À découvrir' },
-  { key: 'seen', label: 'Déjà vues' },
-  { key: 'all', label: 'Toutes' },
-];
+const TABS: Record<SectionKey, { key: TabKey; label: string }[]> = {
+  games: [
+    { key: 'unseen', label: 'À découvrir' },
+    { key: 'seen', label: 'Déjà vues' },
+    { key: 'all', label: 'Toutes' },
+  ],
+  loot: [
+    { key: 'unseen', label: 'À découvrir' },
+    { key: 'seen', label: 'Déjà vus' },
+    { key: 'all', label: 'Tous' },
+  ],
+};
 
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'recent', label: 'Plus récentes' },
-  { key: 'ending', label: 'Fin imminente' },
-  { key: 'value', label: 'Meilleure valeur' },
-  { key: 'popular', label: 'Plus populaires' },
-  { key: 'alpha', label: 'Ordre alphabétique' },
-];
+const SORTS: Record<SectionKey, { key: SortKey; label: string }[]> = {
+  games: [
+    { key: 'recent', label: 'Plus récentes' },
+    { key: 'ending', label: 'Fin imminente' },
+    { key: 'value', label: 'Meilleure valeur' },
+    { key: 'popular', label: 'Plus populaires' },
+    { key: 'alpha', label: 'Ordre alphabétique' },
+  ],
+  loot: [
+    { key: 'popular', label: 'Popularité' },
+    { key: 'ending', label: 'Fin imminente' },
+    { key: 'recent', label: 'Plus récents' },
+    { key: 'value', label: 'Meilleure valeur' },
+    { key: 'alpha', label: 'Ordre alphabétique' },
+  ],
+};
 
 interface OffersToolbarProps {
+  section: SectionKey;
   tab: TabKey;
   onTabChange: (tab: TabKey) => void;
   tabCounts: Record<TabKey, number>;
@@ -25,12 +42,13 @@ interface OffersToolbarProps {
   providerKey: string;
   onProviderChange: (key: string) => void;
   providerChips: ProviderChip[];
-  /** Number of games in the current tab, used for the "Tous les fournisseurs" chip. */
+  /** Number of offers in the current tab, used for the "Tous les fournisseurs" chip. */
   providerTotal: number;
 }
 
 /** Tabs, sort selector and provider filter chips. */
 export function OffersToolbar({
+  section,
   tab,
   onTabChange,
   tabCounts,
@@ -41,11 +59,12 @@ export function OffersToolbar({
   providerChips,
   providerTotal,
 }: OffersToolbarProps) {
+  const isLoot = section === 'loot';
   return (
     <>
       <div className="toolbar">
-        <div className="tabs" role="group" aria-label="Filtrer les offres">
-          {TABS.map(({ key, label }) => (
+        <div className="tabs" role="group" aria-label={isLoot ? 'Filtrer les bonus' : 'Filtrer les offres'}>
+          {TABS[section].map(({ key, label }) => (
             <button
               key={key}
               type="button"
@@ -70,7 +89,7 @@ export function OffersToolbar({
               value={sortKey}
               onChange={(event) => onSortChange(event.target.value as SortKey)}
             >
-              {SORTS.map(({ key, label }) => (
+              {SORTS[section].map(({ key, label }) => (
                 <option key={key} value={key}>
                   {label}
                 </option>

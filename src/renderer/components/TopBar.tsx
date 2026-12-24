@@ -47,8 +47,8 @@ export function TopBar({ query, onQueryChange, searchRef, onRefresh, refreshDisa
           ref={searchRef}
           type="text"
           className="search-input"
-          placeholder="Rechercher un jeu, un fournisseur…"
-          aria-label="Rechercher un jeu ou un fournisseur"
+          placeholder="Rechercher un jeu, un bonus, un fournisseur…"
+          aria-label="Rechercher un jeu, un bonus ou un fournisseur"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           spellCheck={false}
